@@ -6,6 +6,8 @@ import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fetchFleetEnergy } from "../../api/client";
 import type { FleetEnergy, FleetWallEnergy } from "../../api/types";
+import { millionTokensPerKwh, type EnergyPricing } from "../../shared/energyPricing";
+import { EnergyCosts } from "./EnergyCosts";
 
 const DAY_MS = 86_400_000;
 
@@ -23,10 +25,12 @@ function significant(value: number | null): string {
 
 export function FleetEnergyCard({
   nodeCount,
+  energyPricing,
   nodeNames,
   onOpenDetails,
 }: {
   nodeCount: number;
+  energyPricing?: EnergyPricing;
   /** Display names by Spark id, used to say which nodes are missing. */
   nodeNames?: Record<string, string>;
   onOpenDetails?: () => void;
@@ -140,8 +144,9 @@ export function FleetEnergyCard({
       <dl className="ov-stats">
         <div><dt>{t("energy.current")}</dt><dd className="mono">{number(view?.currentWatts30s ?? null, 0)} W</dd></div>
         <div><dt>{t("energy.days", { count: 31 })}</dt><dd className="mono">{number(view?.energy31dKwh ?? null)} kWh</dd></div>
-        <div><dt className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">{t("energy.efficiency")} <Tag tone="neutral">{t("energy.lowerIsBetter")}</Tag></dt><dd className="mono">{significant(view?.whPerOutputToken24h ?? null)} Wh/token</dd></div>
+        <div><dt>{t("energy.efficiency")}</dt><dd className="mono">{number(millionTokensPerKwh(view?.whPerOutputToken24h ?? null), 3)} M tokens/kWh</dd></div>
       </dl>
+      <EnergyCosts data={data} pricing={energyPricing} />
     </section>
   );
 }

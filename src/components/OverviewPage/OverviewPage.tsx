@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { AlertInstance, SparkSnapshot } from "../../api/types";
 import { isWorkerSpark, resolveSparkRole } from "../../api/sparkRole";
+import type { EnergyPricing } from "../../shared/energyPricing";
 import { updateAllHermes, wakeAllSparks } from "../../api/client";
 import { ShutdownAll } from "../ShutdownAll";
 import { FleetEnergyCard } from "./FleetEnergyCard";
@@ -25,6 +26,7 @@ interface OverviewPageProps {
   showFleetEnergy?: boolean;
   /** Opt-in server capability; absent sources add no card or polling. */
   showInferenceActivity?: boolean;
+  energyPricing?: EnergyPricing;
   showFleetExceptions?: boolean;
   /** Alert notifications on: the exceptions strip lists `serverAlerts` instead of deriving its own. */
   alertsEnabled?: boolean;
@@ -50,6 +52,7 @@ export function OverviewPage({
   hideWorkers = false,
   showFleetEnergy = true,
   showInferenceActivity = false,
+  energyPricing,
   showFleetExceptions = false,
   alertsEnabled = false,
   serverAlerts = null,
@@ -368,7 +371,7 @@ export function OverviewPage({
         {showFleetEnergy || showLlmTokenTotals || showActivityFeed || showInferenceActivity ? (
         <div className="ov-side">
           {showInferenceActivity ? <InferenceTrafficCard /> : null}
-          {showFleetEnergy ? <FleetEnergyCard nodeCount={sparks.length} nodeNames={Object.fromEntries(sparks.map((s) => [s.id, s.name]))} onOpenDetails={onNavigate ? () => onNavigate(ENERGY_ID) : undefined} /> : null}
+          {showFleetEnergy ? <FleetEnergyCard nodeCount={sparks.length} energyPricing={energyPricing} nodeNames={Object.fromEntries(sparks.map((s) => [s.id, s.name]))} onOpenDetails={onNavigate ? () => onNavigate(ENERGY_ID) : undefined} /> : null}
           {showLlmTokenTotals ? <FleetTokenTotals onOpenDetails={onNavigate ? () => onNavigate(TOKENS_ID) : undefined} /> : null}
           {showActivityFeed ? (
             <section className="panel ov-card" aria-label={t("activity.title")}>

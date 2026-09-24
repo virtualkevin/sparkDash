@@ -3,6 +3,8 @@ import path from "node:path";
 import { writeStateAtomically } from "./atomicWrite.js";
 import { MonthlyEnergyArchive } from "./FleetEnergyMonthly.js";
 import { learnWallRatios, wallHour, wallMinute } from "./wallMinute.js";
+import { randomUUID } from "node:crypto";
+import { emptyAccounting, accountingDelta, validAccounting, addAccounting, accountingWindow } from "./tokenAccounting.js";
 
 const FILE_VERSION = 1;
 const MINUTE_MS = 60_000;
@@ -91,6 +93,7 @@ function emptyBucket(minuteStartMs, nodeIds) {
     fleetCoverageMs: 0,
     outputTokens: 0,
     coveredOutputTokens: 0,
+    accounting: emptyAccounting(),
   };
 }
 
@@ -314,6 +317,9 @@ function tokenObservations(snapshots, atMs, nodeIdSet) {
       }
       observations.set(`${snapshot.id}:${port}`, {
         totalOutputTokens: entry.totalOutputTokens,
+        totalPromptTokens: entry.totalPromptTokens ?? null,
+        totalCachedTokens: entry.totalCachedTokens ?? null,
+        modelId: entry.modelId ?? null,
         observedAtMs: atMs,
       });
     }
@@ -817,8 +823,29 @@ export class FleetEnergyTracker {
     );
   }
 
-  _recordTokens(snapshots, atMs, hasFullFleetInterval) {
+  _recordTokens(snapshots, atMs, hasFullFleetInterval, fleetInterval) {
     const observations = tokenObservations(snapshots, atMs, this._nodeIdSet);
+    // Preserve conservative matched accounting independently of upstream's
+    // multi-endpoint output totals. Only one observable head is priced.
+    const heads = snapshots.filter(s => this._nodeIdSet.has(s.id) && s.role === 'head');
+    const candidate = heads.length === 1 && observations.size === 1
+      ? [...observations.entries()][0] : null;
+    const previousCost = this._accountingCounter;
+    this._accountingCounter = candidate ? { key: candidate[0], ...candidate[1] } : null;
+    const currentCost = this._accountingCounter;
+    if (previousCost && currentCost && previousCost.key === currentCost.key &&
+        previousCost.modelId === currentCost.modelId && hasFullFleetInterval && fleetInterval &&
+        previousCost.observedAtMs === fleetInterval.previous.atMs &&
+        atMs > previousCost.observedAtMs && atMs - previousCost.observedAtMs <= MAX_GAP_MS) {
+      const costDelta = accountingDelta(previousCost, currentCost);
+      if (costDelta) this._splitInterval(previousCost.observedAtMs, atMs,
+        fleetInterval.previous.watts, fleetInterval.current.watts, (bucket, durationMs, watts) => {
+          const fraction = durationMs / (atMs - previousCost.observedAtMs);
+          addAccounting(bucket.accounting, { wattMs: watts * durationMs, coverageMs: durationMs,
+            promptTokens: costDelta.promptTokens * fraction, cachedTokens: costDelta.cachedTokens * fraction,
+            outputTokens: costDelta.outputTokens * fraction });
+        });
+    }
 
     // A counter that went backwards (engine restart) or was last seen over
     // MAX_GAP_MS ago rebases: the new value is a baseline, never a delta.
@@ -923,6 +950,7 @@ export class FleetEnergyTracker {
     if (this._latestRecordAt !== null && timestamp === this._latestRecordAt) return false;
     if (this._latestRecordAt !== null && timestamp < this._latestRecordAt) {
       this._tokenCounters.clear();
+      this._accountingCounter = null;
       this._nodeBaselines.clear();
       this._fleetBaseline = null;
       this._recentFullFleetSamples = [];
@@ -968,7 +996,8 @@ export class FleetEnergyTracker {
     }
 
     let hasFullFleetInterval = false;
-    if (this.nodeIds.length > 0 && validNodes.size > 0) {
+    let accountingInterval = null;
+    if (this.nodeIds.length > 0 && validNodes.size === this.nodeIds.length) {
       const fleetWatts = [...validNodes.values()].reduce((sum, watts) => sum + watts, 0);
       const freshNodeIds = [...validNodes.keys()];
       const fullFleet = freshNodeIds.length === this.nodeIds.length;
@@ -989,7 +1018,9 @@ export class FleetEnergyTracker {
             )
           : null;
       if (interval) {
-        this._integrateReportingFleet(interval.previous, interval.current, freshNodeIds.length);
+        this._integrateFleet(interval.previous, interval.current);
+        accountingInterval = interval;
+        hasFullFleetInterval = true;
         integratedAtTimestamp = true;
         // Coverage, tokens and efficiency stay full-fleet only; the chart series does not.
         if (fullFleet) {
@@ -1011,7 +1042,7 @@ export class FleetEnergyTracker {
     }
 
     this._recordWall(byId, timestamp, validNodes);
-    this._recordTokens(snapshots, timestamp, hasFullFleetInterval);
+    this._recordTokens(snapshots, timestamp, hasFullFleetInterval, accountingInterval);
     this._latestFreshNodeCount = validNodes.size;
     this._latestFreshNodeIds = [...validNodes.keys()];
     this._latestRecordAt = timestamp;
@@ -1073,6 +1104,7 @@ export class FleetEnergyTracker {
     let fleetWattMs = 0;
     let outputTokens = 0;
     let coveredOutputTokens = 0;
+    const accounting = emptyAccounting();
 
     for (const bucket of this._buckets.values()) {
       if (bucket.minuteStartMs < cutoff || bucket.minuteStartMs > atMs) continue;
@@ -1084,6 +1116,7 @@ export class FleetEnergyTracker {
       fleetWattMs += bucket.fleetWattMs;
       outputTokens += bucket.outputTokens;
       coveredOutputTokens += bucket.coveredOutputTokens;
+      addAccounting(accounting, bucket.accounting);
     }
 
     const energyWh = Object.values(nodeWh).reduce((sum, value) => sum + value, 0);
@@ -1096,6 +1129,7 @@ export class FleetEnergyTracker {
       fleetEnergyWh: fleetWattMs / 3_600_000,
       outputTokens,
       coveredOutputTokens,
+      accounting: accountingWindow(accounting),
     };
   }
 
@@ -1354,6 +1388,8 @@ export class FleetEnergyTracker {
           ? tracked24h.fleetEnergyWh / tracked24h.coveredOutputTokens
           : null,
       outputTokens24h: last24h.outputTokens,
+      accounting24h: this._membershipChanged ? null : last24h.accounting,
+      accounting31d: this._membershipChanged ? null : last31d.accounting,
       coverage24hMs: last24h.fleetCoverageMs,
       /** Window these coverage figures are measured over — clients must not
        *  assume the window length. Fleet coverage is wall-clock time during
@@ -1671,6 +1707,9 @@ export class FleetEnergyTracker {
         if (!bucket) {
           rejectedBucket = true;
           continue;
+        }
+        if (validAccounting(candidate.accounting, bucket)) {
+          bucket.accounting = Object.fromEntries(Object.keys(emptyAccounting()).map((key) => [key, candidate.accounting[key]]));
         }
         this._buckets.set(minuteStartMs, bucket);
       }

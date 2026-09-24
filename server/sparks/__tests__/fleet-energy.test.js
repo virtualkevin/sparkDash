@@ -168,6 +168,8 @@ function monitorWithCollectionState({
 }
 
 const APPROVED_RESPONSE_FIELDS = [
+  "accounting24h",
+  "accounting31d",
   "estimated",
   "membershipChanged",
   "restartRequired",
@@ -359,6 +361,8 @@ test("fleet-energy handler returns the exact empty tracker response contract", (
   assert.equal(response.energy24hKwh, null);
   assert.equal(response.energy31dKwh, null);
   assert.equal(response.whPerOutputToken24h, null);
+  assert.equal(response.accounting24h, null);
+  assert.equal(response.accounting31d, null);
   assert.deepEqual(response.hourlyWatts24h, Array(24).fill(null));
   assert.equal(response.membershipChanged, false);
   assert.deepEqual(response.trackedNodeIds, CANONICAL_NODE_IDS);

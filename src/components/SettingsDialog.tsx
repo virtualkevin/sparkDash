@@ -9,6 +9,7 @@ import type { Settings } from "../api/types";
 import { useModalPresence } from "../hooks/useModalPresence";
 import { useOverlayClose } from "../hooks/useOverlayClose";
 import packageJson from "../../package.json";
+import { EnergyPricingFields } from "./EnergyPricingFields";
 import { XIcon } from "./ui/icons";
 import { SettingRow, ToggleRow } from "./SettingRows";
 import { AlertsDialog } from "./AlertsDialog";
@@ -262,10 +263,8 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
       setError(tempsError);
       return;
     }
-    const periodsError = energyPeriodsMessage(settings, t);
-    if (periodsError) {
-      setInvalidTimeZone(null);
-      setError(periodsError);
+    if (settings.energyPricing && !/^[A-Z]{3}$/.test(settings.energyPricing.currency)) {
+      setError("Enter a three-letter currency code (for example USD).");
       return;
     }
     setSaving(true);
@@ -680,6 +679,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
                 checked={Boolean(settings.showLlmTokenTotals)}
                 onChange={(v) => update({ showLlmTokenTotals: v })}
               />
+              <EnergyPricingFields value={settings.energyPricing} onChange={(energyPricing) => update({ energyPricing })} />
               <ToggleRow
                 title={t("toggles.recentActivity.title")}
                 help={t("toggles.recentActivity.help")}
