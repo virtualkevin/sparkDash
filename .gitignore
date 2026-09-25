@@ -25,6 +25,9 @@ config/fleet-energy.json
 config/fleet-energy-monthly.json*
 config/power-meters.json
 config/fleet-energy-monthly.unreadable-*
+config/*.sqlite
+config/*.sqlite-wal
+config/*.sqlite-shm
 config/.fleet-energy.json.*.tmp
 config/fleet-energy.recent.json
 config/alerts.json

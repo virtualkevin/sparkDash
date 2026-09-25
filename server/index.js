@@ -65,13 +65,15 @@ import { llmDaily } from "./collectors/LlmDaily.js";
 import {
   createLlmTokenRuntime,
   registerLlmTokenTotalsRoute,
-  llmTokenLedger,
 } from "./llmtokens/LlmTokenRuntime.js";
+import { LlmTokenLedger } from "./llmtokens/LlmTokenLedger.js";
+import { SqliteTokenStore } from "./llmtokens/SqliteTokenStore.js";
 import { closeLlmStreamAgent } from "./collectors/LlmStreaming.js";
 import { compareSemver, getLatestRelease } from "./collectors/HermesReleases.js";
 import { createModelPricesHandler } from "./prices/ModelPrices.js";
-import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
+import { ALERTS_JSON_PATH, FLEET_ENERGY_JSON_PATH, FLEET_ENERGY_MONTHLY_JSON_PATH, FLEET_ENERGY_SQLITE_PATH, LLM_TOKEN_JSON_PATH, MAX_ACTIVE_BENCH_JOBS, METRICS_HISTORY_JSON_PATH, STORAGE_ACKS_JSON_PATH, STORAGE_SCANS_JSON_PATH, STORAGE_SUDO_JSON_PATH } from "./config.js";
 import { createAlertsRuntime, registerAlertRoutes } from "./alerts/runtime.js";
+import { SqliteEnergyStore } from "./energy/SqliteEnergyStore.js";
 import { FleetEnergyTracker } from "./energy/FleetEnergyTracker.js";
 import { EventLog } from "./events/EventLog.js";
 import { planListenRetry } from "./listenRetry.js";
@@ -325,10 +327,15 @@ const registry = new SparkRegistry();
 const inferenceActivity = new InferenceActivityStore();
 const occupancy = createOccupancyRuntime({ listSparks: () => registry.sparks });
 
+const telemetryStore = new SqliteEnergyStore({ filePath: FLEET_ENERGY_SQLITE_PATH, legacyPath: FLEET_ENERGY_JSON_PATH });
+const llmTokenLedger = new LlmTokenLedger(LLM_TOKEN_JSON_PATH, {
+  storage: new SqliteTokenStore({ db: telemetryStore.db, legacyPath: LLM_TOKEN_JSON_PATH }),
+});
 const fleetEnergyTracker = new FleetEnergyTracker({
   nodeIds: registry.sparkIds,
   filePath: FLEET_ENERGY_JSON_PATH,
   monthlyFilePath: FLEET_ENERGY_MONTHLY_JSON_PATH,
+  storage: telemetryStore,
 });
 
 // ─── Fleet event log ─────────────────────────────────────

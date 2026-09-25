@@ -371,10 +371,16 @@ export class FleetEnergyTracker {
     writeState = writeStateAtomically,
     monthlyFilePath = null,
     monthly = null,
+    storage = null,
   } = {}) {
     this.nodeIds = Object.freeze(normalizeNodeIds(nodeIds));
     this._nodeIdSet = new Set(this.nodeIds);
-    this.filePath = filePath;
+    this._minimumFleetWatts = MIN_NODE_WATTS * this.nodeIds.length;
+    this._maximumFleetWatts = 240 * this.nodeIds.length;
+    this.filePath = storage?.filePath ?? filePath;
+    this._storage = storage;
+    this._storageReplace = Boolean(storage?.needsInitialization);
+    this._deletedMinutes = new Set();
     this._now = typeof now === "function" ? now : () => Date.now();
     this._setInterval = setIntervalFn;
     this._clearInterval = clearIntervalFn;
@@ -422,17 +428,27 @@ export class FleetEnergyTracker {
     this._lastFullWriteAt = null;
     this._baseSavedAt = null;
     this._fullWriteNeeded = false;
-    this.recentFilePath = this.filePath ? recentPathFor(this.filePath) : null;
+    this.recentFilePath = !storage && this.filePath ? recentPathFor(this.filePath) : null;
 
     // Permanent monthly roll-up; in memory only unless monthlyFilePath is set.
     this.monthly =
       monthly ?? new MonthlyEnergyArchive({ filePath: monthlyFilePath, now: this._now, fileSystem });
 
-    if (load) {
-      this._load();
-      // Before the first fold: months from before hourly records get the hours still kept here.
-      this.monthly.backfillHours(this._buckets.values());
-      this._foldClosedMinutes(this._now());
+    try {
+      if (load) {
+        this._load();
+        this._foldClosedMinutes(this._now());
+      }
+      // Import validated/normalized legacy history once, before serving. A
+      // failed import must not silently start an empty replacement history.
+      if (storage && (storage.needsInitialization || this._storageReplace || this._dirty)) {
+        this._storageReplace = true;
+        this._dirty = true;
+        this.flush();
+      }
+    } catch (error) {
+      storage?.close();
+      throw error;
     }
 
     const requestedFlushMs = Number.isFinite(flushIntervalMs) && flushIntervalMs > 0
@@ -472,7 +488,10 @@ export class FleetEnergyTracker {
   }
 
   _bucket(minuteStartMs, { markChanged = true } = {}) {
-    if (markChanged) this._changedMinutes.add(minuteStartMs);
+    if (markChanged) {
+      this._changedMinutes.add(minuteStartMs);
+      this._deletedMinutes.delete(minuteStartMs);
+    }
     if (minuteStartMs < (this._ratioCache?.settled?.beforeMs ?? -Infinity)) this._ratioCache.settled = null;
     let bucket = this._buckets.get(minuteStartMs);
     if (!bucket) {
@@ -907,6 +926,8 @@ export class FleetEnergyTracker {
     for (const minuteStartMs of this._buckets.keys()) {
       if (minuteStartMs >= cutoff) break;
       this._buckets.delete(minuteStartMs);
+      this._changedMinutes.delete(minuteStartMs);
+      if (this._storage) this._deletedMinutes.add(minuteStartMs);
       changed = true;
     }
 
@@ -914,6 +935,8 @@ export class FleetEnergyTracker {
     while (this._buckets.size > maximum) {
       const oldest = this._buckets.keys().next().value;
       this._buckets.delete(oldest);
+      this._changedMinutes.delete(oldest);
+      if (this._storage) this._deletedMinutes.add(oldest);
       changed = true;
     }
     if (this._buckets.size === 0) this._latestBucketStart = null;
@@ -1672,7 +1695,10 @@ export class FleetEnergyTracker {
   _load() {
     if (!this.filePath) return;
     try {
-      const raw = this._mergeRecent(JSON.parse(this._fs.readFileSync(this.filePath, "utf8")));
+      const raw = this._storage
+        ? this._storage.read()
+        : this._mergeRecent(JSON.parse(this._fs.readFileSync(this.filePath, "utf8")));
+      if (raw === null) return;
       const legacyNodeIds = !Object.prototype.hasOwnProperty.call(raw || {}, "nodeIds");
       if (raw?.version !== FILE_VERSION || !Array.isArray(raw.buckets)) {
         return;
@@ -1684,6 +1710,7 @@ export class FleetEnergyTracker {
           raw.nodeIds.some((id) => !this._nodeIdSet.has(id)))
       ) {
         this._archiveOutOfScopeState(raw);
+        if (this._storage) this._storageReplace = true;
         return;
       }
 
@@ -1793,6 +1820,7 @@ export class FleetEnergyTracker {
       }
       if (Number.isFinite(now)) this._prune(now);
     } catch (error) {
+      if (this._storage) throw error;
       if (error?.code === "ENOENT") return;
       console.warn(`[FleetEnergyTracker] unable to load ${this.filePath}: ${error.message}`);
     }
@@ -1846,9 +1874,7 @@ export class FleetEnergyTracker {
     if (!this.filePath || (!this._dirty && this._changedMinutes.size === 0 && !this._fullWriteNeeded)) return false;
     const now = this._now();
     if (Number.isFinite(now)) this._prune(now);
-    const buckets = [...this._buckets.values()]
-      .sort((left, right) => left.minuteStartMs - right.minuteStartMs)
-      .map(serializeBucket);
+
     const state = {
       version: FILE_VERSION,
       nodeIds: this.nodeIds,
@@ -1862,9 +1888,20 @@ export class FleetEnergyTracker {
       ...(this._wallHours.size > 0
         ? { wallHours: Object.fromEntries([...this._wallHours].map(([id, hours]) => [id, [...hours].sort(([a], [b]) => a - b)])) }
         : {}),
-      buckets,
     };
-    this._writeState(this.filePath, `${JSON.stringify(state)}\n`, this._fs);
+    if (this._storage) {
+      const replace = this._storageReplace || this._fullWriteNeeded;
+      const buckets = replace
+        ? this._buckets.values()
+        : [...this._changedMinutes].map((minute) => this._buckets.get(minute));
+      this._storage.write(state, buckets, this._deletedMinutes, { replace });
+      this._storageReplace = false;
+      this._changedMinutes.clear();
+      this._deletedMinutes.clear();
+    } else {
+      state.buckets = [...this._buckets.values()].sort((left, right) => left.minuteStartMs - right.minuteStartMs).map(serializeBucket);
+      this._writeState(this.filePath, `${JSON.stringify(state)}\n`, this._fs);
+    }
     this._dirty = false;
     this._changedMinutes.clear();
     this._fullWriteNeeded = false;
@@ -1880,6 +1917,8 @@ export class FleetEnergyTracker {
    * recent file. flush() and close() always write the full file.
    */
   flushRecent() {
+    // SQLite writes changed minutes transactionally; do not also emit a JSON journal.
+    if (this._storage) return this.flush();
     try {
       this._foldClosedMinutes(this._now());
       this.monthly.flush();
@@ -1922,7 +1961,9 @@ export class FleetEnergyTracker {
       this._clearInterval?.(this._flushTimer);
       this._flushTimer = null;
     }
-    return this.flush();
+    const flushed = this.flush();
+    this._storage?.close();
+    return flushed;
   }
 }
 
