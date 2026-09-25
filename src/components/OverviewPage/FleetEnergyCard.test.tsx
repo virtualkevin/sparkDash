@@ -47,7 +47,7 @@ describe("FleetEnergyCard states", () => {
     // full window must read 100.0% regardless of node count.
     expect(container.textContent).toContain("24h coverage 100.0%");
     expect(container.textContent).toContain("240 W");
-    expect(container.textContent).toContain("0.081 M tokens/kWh");
+    expect(container.textContent).toContain("0.081M / kWh");
     expect(container.textContent).toContain("24h coverage 100.0%");
     expect(container.textContent).not.toContain("Wh/token");
     const bars = [...container.querySelectorAll("[aria-label] span")];

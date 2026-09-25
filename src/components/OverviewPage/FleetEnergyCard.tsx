@@ -144,7 +144,7 @@ export function FleetEnergyCard({
       <dl className="ov-stats">
         <div><dt>{t("energy.current")}</dt><dd className="mono">{number(view?.currentWatts30s ?? null, 0)} W</dd></div>
         <div><dt>{t("energy.days", { count: 31 })}</dt><dd className="mono">{number(view?.energy31dKwh ?? null)} kWh</dd></div>
-        <div><dt>{t("energy.efficiency")}</dt><dd className="mono">{number(millionTokensPerKwh(view?.whPerOutputToken24h ?? null), 3)} M tokens/kWh</dd></div>
+        <div><dt>{t("energy.efficiency")}</dt><dd className="mono">{number(millionTokensPerKwh(view?.whPerOutputToken24h ?? null), 3)}M / kWh</dd></div>
       </dl>
       <EnergyCosts data={data} pricing={energyPricing} />
     </section>
