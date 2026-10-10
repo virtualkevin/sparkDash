@@ -45,6 +45,21 @@ function tracker(files, now = () => T, nodeIds = ["one"]) {
   return { value, storage };
 }
 
+test("SQLite energy clear deletes persisted minutes and keeps subsequent accounting writable", (t) => {
+  const files = legacy(t, 10);
+  const first = tracker(files);
+  assert.ok(first.value.clear() > 0);
+  assert.deepEqual(first.storage.read().buckets, []);
+  first.value.close();
+  let now = T;
+  const second = tracker(files, () => now);
+  assert.deepEqual(second.storage.read().buckets, []);
+  second.value.record(sample(0), now);
+  now += 2000; second.value.record(sample(2), now); second.value.flush();
+  assert.equal(second.storage.read().buckets.at(-1).outputTokens, 2);
+  second.value.close();
+});
+
 test("SQLite migration preserves history/accounting and leaves the source JSON untouched", (t) => {
   const files = legacy(t);
   const original = fs.readFileSync(files.legacyPath, "utf8");
@@ -120,7 +135,7 @@ test("SQLite transaction failure rolls back metadata and minutes; dirty updates 
   storage.db.exec("DROP TRIGGER fail_state");
   assert.equal(value.flush(), true);
   assert.equal(storage.read().buckets.at(-1).outputTokens, 2);
-  assert.equal(storage.read().tokenCounter.totalOutputTokens, 2);
+  assert.equal(storage.read().tokensTrackedSinceMs, T);
   value.close();
 });
 

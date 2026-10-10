@@ -1,5 +1,7 @@
 import { RestartButton } from "../ui/RestartButton";
 import { activeTimeZone } from "../../shared/timeZone";
+import { EnergyCosts } from "../OverviewPage/EnergyCosts";
+import { normalizeEnergyPricing } from "../../shared/energyPricing";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { clearFleetEnergy, fetchEnergyHistory, fetchFleetEnergy } from "../../api/client";
@@ -151,8 +153,10 @@ export function EnergyPage({
   useVisiblePoll(loadHistory, HISTORY_POLL_MS);
   useVisiblePoll(loadLive, LIVE_POLL_MS);
 
-  const price = settings?.energyPricePerKwh ?? null;
-  const currency = settings?.energyCurrency || "$";
+  const pricing = normalizeEnergyPricing(settings?.energyPricing);
+  const price = pricing.electricityPerKwh;
+  const currency = new Intl.NumberFormat(undefined, { style: "currency", currency: pricing.currency })
+    .formatToParts(0).find((part) => part.type === "currency")?.value ?? pricing.currency;
   const names = useMemo(() => new Map(sparks.map((s) => [s.id, s.name])), [sparks]);
   const nameOf = useCallback((id: string) => names.get(id) || id, [names]);
   const tz = browserTzOffset;
@@ -310,7 +314,10 @@ export function EnergyPage({
       </div>
       <MeterAlert status={meterStatus} />
       {body}
-      <MonthlyEnergy nameOf={nameOf} price={price} hourPrice={tou ? hourPrice : null} currency={currency} reloadToken={monthlyReload} />
+      <MonthlyEnergy nameOf={nameOf} price={price} currency={currency} reloadToken={monthlyReload} />
+      <section className="panel en-panel" aria-label="Power cost and API savings">
+        <EnergyCosts data={live} pricing={pricing} />
+      </section>
     </div>
   );
 }
@@ -433,7 +440,7 @@ function EnergyBody({
       ]
     : [];
   const effBuckets = mode === "hour" ? powerBuckets : buckets;
-  const effPoints: LinePoint[] = effBuckets.map((b) => ({ key: b.key, label: b.label, title: b.title, value: b.whPer1kTokens }));
+  const effPoints: LinePoint[] = effBuckets.map((b) => ({ key: b.key, label: b.label, title: b.title, value: b.whPer1kTokens != null && b.whPer1kTokens > 0 ? 1 / b.whPer1kTokens : null }));
   const showEff = effPoints.filter((p) => p.value != null).length >= 2;
 
   const sortedNodes = sortNodes(summary.nodes, sort.key, sort.dir, nameOf);
@@ -492,7 +499,7 @@ function EnergyBody({
                     : "—"}
               </span>
             ) : (
-              <span>{summary.costPerDay != null ? t("energy.costRate", { daily: formatMoney(summary.costPerDay, currency), price: `${currency}${price}` }) : "—"}</span>
+              <span>{summary.costPerDay != null ? t("energy.costRate", { daily: formatMoney(summary.costPerDay, currency), price: formatMoney(price, currency) }) : "—"}</span>
             )}
           </div>
         </Tile>
@@ -504,15 +511,8 @@ function EnergyBody({
           <div className="big-num mono">{summary.peak ? Math.round(summary.peak.watts) : "—"}<small>W</small></div>
           <div className="en-tile__sub"><span>{summary.peak ? t("energy.localTime", { time: formatLocalHour(summary.peak.atMs, tz) }) : t("energy.noFullHour")}</span></div>
         </Tile>
-        <Tile
-          label={
-            <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              {t("energy.efficiency")}
-              <Tag tone="neutral">{t("energy.lowerIsBetter")}</Tag>
-            </span>
-          }
-        >
-          <div className="big-num mono">{summary.whPer1kTokens != null ? (summary.whPer1kTokens < 10 ? summary.whPer1kTokens.toFixed(2) : summary.whPer1kTokens.toFixed(1)) : "—"}<small>{t("energy.efficiencyValue", { value: "" })}</small></div>
+        <Tile label={t("energy.efficiency")}>
+          <div className="big-num mono">{summary.whPer1kTokens != null && summary.whPer1kTokens > 0 ? (1 / summary.whPer1kTokens).toFixed(3) : "—"}<small>M / kWh</small></div>
           <div className="en-tile__sub">
             <span>{summary.coveredTokens > 0 ? t("energy.outputTokens", { tokens: compact(summary.coveredTokens) }) : t("energy.noTokenData")}</span>
           </div>
@@ -597,20 +597,17 @@ function EnergyBody({
               <section className="panel en-panel" aria-labelledby="en-h-eff">
                 <header className="en-panel__head">
                   <div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <h2 id="en-h-eff">{t("energy.efficiency")}</h2>
-                      <Tag tone="neutral">{t("energy.lowerIsBetter")}</Tag>
-                    </div>
-                    <p className="en-panel__sub">{t("energy.efficiencyHint", { unit: unitLabel })}</p>
+                    <h2 id="en-h-eff">{t("energy.efficiency")}</h2>
+                    <p className="en-panel__sub">{t("energy.millionTokensHint", { unit: unitLabel, defaultValue: "Million output tokens per kWh, per {{unit}}. Higher is better; idle time counts." })}</p>
                   </div>
                 </header>
                 <LineAreaChart
                   points={effPoints}
                   height={200}
-                  format={(v) => (v < 10 ? v.toFixed(1) : String(Math.round(v)))}
-                  unit="Wh / 1k tok"
+                  format={(v) => v.toFixed(3)}
+                  unit="M / kWh"
                   color="var(--color-violet)"
-                  ariaLabel={t("energy.efficiencyChartAria", { unit: unitLabel })}
+                  ariaLabel={t("energy.millionTokensChartAria", { unit: unitLabel, defaultValue: "Million output tokens per kWh per {{unit}}" })}
                 />
               </section>
             ) : null}

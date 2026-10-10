@@ -847,7 +847,8 @@ export class FleetEnergyTracker {
     // Preserve conservative matched accounting independently of upstream's
     // multi-endpoint output totals. Only one observable head is priced.
     const heads = snapshots.filter(s => this._nodeIdSet.has(s.id) && s.role === 'head');
-    const candidate = heads.length === 1 && observations.size === 1
+    const candidate = heads.length === 1 && observations.size === 1 &&
+      [...observations.keys()][0].startsWith(`${heads[0].id}:`)
       ? [...observations.entries()][0] : null;
     const previousCost = this._accountingCounter;
     this._accountingCounter = candidate ? { key: candidate[0], ...candidate[1] } : null;
@@ -927,7 +928,9 @@ export class FleetEnergyTracker {
       if (minuteStartMs >= cutoff) break;
       this._buckets.delete(minuteStartMs);
       this._changedMinutes.delete(minuteStartMs);
-      if (this._storage) this._deletedMinutes.add(minuteStartMs);
+      if (this._storage) {
+        this._deletedMinutes.add(minuteStartMs);
+      }
       changed = true;
     }
 
@@ -936,7 +939,9 @@ export class FleetEnergyTracker {
       const oldest = this._buckets.keys().next().value;
       this._buckets.delete(oldest);
       this._changedMinutes.delete(oldest);
-      if (this._storage) this._deletedMinutes.add(oldest);
+      if (this._storage) {
+        this._deletedMinutes.add(oldest);
+      }
       changed = true;
     }
     if (this._buckets.size === 0) this._latestBucketStart = null;
@@ -1609,7 +1614,7 @@ export class FleetEnergyTracker {
   _archiveOutOfScopeState(raw) {
     const stamp = validNonnegativeSafeInteger(raw?.savedAt) ? raw.savedAt : Math.floor(this._now());
     const parsed = path.parse(this.filePath);
-    const archivePath = path.join(parsed.dir, `${parsed.name}.scope-${stamp}${parsed.ext}`);
+    const archivePath = path.join(parsed.dir, `${parsed.name}.scope-${stamp}${this._storage ? '.json' : parsed.ext}`);
     try {
       // Same plausibility checks as _load, against the old file's own node set.
       const oldNodeIds = normalizeNodeIds(raw?.nodeIds);
@@ -1645,8 +1650,11 @@ export class FleetEnergyTracker {
     }
     try {
       if (this._fs.existsSync(archivePath)) return;
-      this._fs.renameSync(this.filePath, archivePath);
-      this._removeRecent();
+      // The SQLite connection also owns token history: never rename its live
+      // database/WAL. Export only the retired energy scope before replacing it.
+      if (this._storage) this._writeState(archivePath, `${JSON.stringify(raw)}\n`, this._fs);
+      else this._fs.renameSync(this.filePath, archivePath);
+      if (!this._storage) this._removeRecent();
       console.warn(
         `[FleetEnergyTracker] fleet membership changed; previous energy history kept at ${archivePath}`
       );
@@ -1841,6 +1849,10 @@ export class FleetEnergyTracker {
     for (const minuteStartMs of [...this._buckets.keys()]) {
       if (minuteStartMs < cutoff) {
         this._buckets.delete(minuteStartMs);
+        if (this._storage) {
+          this._deletedMinutes.add(minuteStartMs);
+          this._changedMinutes.delete(minuteStartMs);
+        }
         removed++;
       }
     }

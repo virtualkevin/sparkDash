@@ -672,7 +672,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
                 checked={Boolean(settings.showFleetEnergy)}
                 onChange={(v) => update({ showFleetEnergy: v })}
               />
-              <EnergyPriceSetting settings={settings} update={update} />
+
               <ToggleRow
                 title={t("toggles.llmTokenTotals.title")}
                 help={t("toggles.llmTokenTotals.help")}

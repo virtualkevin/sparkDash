@@ -471,8 +471,7 @@ export function formatWatts(v: number | null): string {
 
 export function formatMoney(v: number | null, currency: string): string {
   if (v == null) return "—";
-  const digits = Math.abs(v) >= 100 ? 0 : 2;
-  return `${currency}${fmtNum(v, digits)}`;
+  return `${currency}${fmtNum(v, 2)}`;
 }
 
 export function formatTokensPerKwh(v: number): string {
@@ -526,7 +525,7 @@ export function buildInsights(ctx: InsightContext): string[] {
 
   if (summary.cost != null && summary.coveredHours >= 12 && price != null) {
     const perWeek = ((summary.kwh / (summary.windowMs / DAY_MS)) * 7) * price;
-    out.push(text("energy.insightCost", { price: `${currency}${fmtNum(price, price < 1 ? 3 : 2)}`, weekly: formatMoney(perWeek, currency) }, `At ${currency}${fmtNum(price, price < 1 ? 3 : 2)} per kWh, this pace would cost about ${formatMoney(perWeek, currency)} per week. This is a rough extrapolation from the data recorded so far, not a forecast.`));
+    out.push(text("energy.insightCost", { price: formatMoney(price, currency), weekly: formatMoney(perWeek, currency) }, `At ${formatMoney(price, currency)} per kWh, this pace would cost about ${formatMoney(perWeek, currency)} per week. This is a rough extrapolation from the data recorded so far, not a forecast.`));
   }
 
   if (summary.whPer1kTokens != null && summary.coveredTokens >= 1000) {

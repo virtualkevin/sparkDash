@@ -26,6 +26,30 @@ Monitored units run **Linux**, **macOS**, or **Windows** (a Windows PC with an N
 
 ## Production fork workflow
 
+### October 9, 2026 upstream refresh
+
+Production is rebased on MiaAI `main` at `fab8dad` (SparkDash 2.0.0).
+PR #111 is now upstream (via #123), so its six carried commits were dropped;
+the site pricing, display formatting, deployment and SQLite patches remain.
+Pre-rebase branch: `backup/production-before-rebase-20261009`.
+
+The new Overview and Fleet Energy page both expose our matched power/API savings.
+Settings has one canonical **Electricity & API comparison prices** fieldset,
+also used by the upstream energy page's electricity estimates. Efficiency reads
+`0.179M / kWh`; monetary displays use two decimals. The savings selector remains
+24h/31d matched coverage, separate from the upstream page's energy-chart range.
+
+SQLite schema v3 adds incremental hourly token records for upstream's detailed
+history (72-hour retention). Daily/lifetime records remain unchanged. Energy
+clear and token reset now persist to SQLite. No second live JSON token ledger is
+created. Existing v2 databases upgrade in place; do not run v2 images against v3.
+For rollback, stop the new dashboard and restore the full pre-cutover config
+backup together with the retained old image. New samples since backup would be
+lost. The user permits discarding old history if needed; prices/settings must
+be kept. Host networking and inference deployments are not part of this update.
+
+Validation details and cutover receipt: `PRODUCTION_UPDATE_20261009.md`.
+
 This fork lives at [virtualkevin/sparkDash](https://github.com/virtualkevin/sparkDash).
 We keep our production changes as a small, reviewable commit stack on top of the
 [MiaAI-Lab baseline](https://github.com/MiaAI-Lab/sparkDash):

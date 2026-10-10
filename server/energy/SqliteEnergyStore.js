@@ -18,7 +18,7 @@ export class SqliteEnergyStore {
     this.db = new DatabaseSync(filePath);
     try {
       const version = this.db.prepare("PRAGMA user_version").get().user_version;
-      if (![0, 1, 2].includes(version)) throw new Error(`Unsupported energy SQLite schema ${version}`);
+      if (![0, 1, 2, 3].includes(version)) throw new Error(`Unsupported energy SQLite schema ${version}`);
       if (version === 0 && this.db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().length) {
         throw new Error("Refusing to initialize an unrecognized energy database");
       }
@@ -39,6 +39,9 @@ export class SqliteEnergyStore {
           PRAGMA user_version=2;
           COMMIT;`);
       }
+      // v3 permits incremental hourly token rows; older readers reject it
+      // instead of silently losing the new detailed-history data.
+      if (version < 3) this.db.exec("PRAGMA user_version=3");
       const check = this.db.prepare("PRAGMA quick_check").all();
       if (check.length !== 1 || check[0].quick_check !== "ok") throw new Error("Energy database integrity check failed");
       this.needsInitialization = !this.db.prepare("SELECT id FROM energy_state WHERE id=1").get();

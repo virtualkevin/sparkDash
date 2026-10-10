@@ -25,6 +25,23 @@ function fixture(t) {
   return { legacyPath, filePath, open };
 }
 
+test("hourly history persists incrementally and reset survives reopen", (t) => {
+  const f = fixture(t); let s = f.open();
+  s.ledger.record(obs(0), T); s.ledger.record(obs(10), T + 1000);
+  s.ledger.record(obs(20), T + 3600000); s.ledger.flush();
+  const expected = s.ledger.history(T + 3600000);
+  assert.equal(expected.hour.length, 2);
+  assert.equal(s.energy.db.prepare("SELECT count(*) n FROM token_records WHERE kind='hour'").get().n, 2);
+  s.close(); s = f.open();
+  assert.deepEqual(s.ledger.history(T + 3600000), expected);
+  assert.equal(s.ledger.reset({ sparkId: 'spark1' }), 1);
+  s.close(); s = f.open();
+  assert.deepEqual(s.ledger.history().hour, []);
+  assert.deepEqual(s.ledger.history().day, []);
+  assert.equal(s.energy.db.prepare("SELECT count(*) n FROM token_records WHERE kind IN ('hour','day','model')").get().n, 0);
+  s.close();
+});
+
 test("token SQLite imports once, preserves all ranges and counters, coexists with energy", (t) => {
   const f = fixture(t);
   const old = new LlmTokenLedger(f.legacyPath);
@@ -87,7 +104,7 @@ test("schema v1 upgrades without changing existing energy data", (t) => {
     INSERT INTO energy_state VALUES(1,'{"version":1,"nodeIds":["spark1"]}');
     PRAGMA user_version=1;`); db.close();
   const s=f.open();
-  assert.equal(s.energy.db.prepare("PRAGMA user_version").get().user_version, 2);
+  assert.equal(s.energy.db.prepare("PRAGMA user_version").get().user_version, 3);
   assert.deepEqual(s.energy.read(), {version:1,nodeIds:["spark1"],buckets:[]});
   s.close();
 });

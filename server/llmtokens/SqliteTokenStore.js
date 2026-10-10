@@ -28,12 +28,13 @@ export class SqliteTokenStore {
     const series = Object.create(null);
     for (const row of rows.filter((r) => r.kind === "series")) {
       if (row.item_key !== "") throw new Error("Invalid token series key");
-      series[row.series_key] = { ...JSON.parse(row.payload), models: Object.create(null), daily: Object.create(null) };
+      series[row.series_key] = { ...JSON.parse(row.payload), models: Object.create(null), daily: Object.create(null), hourly: Object.create(null) };
     }
     for (const row of rows) {
       if (!series[row.series_key]) throw new Error("Orphan token ledger row");
       if (row.kind === "model") series[row.series_key].models[row.item_key] = JSON.parse(row.payload);
       else if (row.kind === "day") series[row.series_key].daily[row.item_key] = JSON.parse(row.payload);
+      else if (row.kind === "hour") series[row.series_key].hourly[row.item_key] = JSON.parse(row.payload);
       else if (row.kind !== "series") throw new Error("Unknown token ledger row kind");
       this.persisted.set(JSON.stringify([row.kind, row.series_key, row.item_key]), row.payload);
     }
@@ -51,10 +52,11 @@ export class SqliteTokenStore {
     const next = new Map();
     const add = (kind, series, item, value) => next.set(JSON.stringify([kind, series, item]), JSON.stringify(value));
     for (const [key, value] of Object.entries(data.series)) {
-      const { models, daily, ...metadata } = value;
+      const { models, daily, hourly, ...metadata } = value;
       add("series", key, "", metadata);
       for (const [model, totals] of Object.entries(models || {})) add("model", key, model, totals);
       for (const [day, totals] of Object.entries(daily || {})) add("day", key, day, totals);
+      for (const [hour, totals] of Object.entries(hourly || {})) add("hour", key, hour, totals);
     }
     this.db.exec("BEGIN IMMEDIATE");
     try {
