@@ -7,6 +7,7 @@ import { Tag } from "../ui/Tag";
 import { SettingsLink } from "../ui/SettingsLink";
 import { formatKwh, formatMoney, type HourPrice } from "./energyStats";
 import { wallMonth } from "./wallStats";
+import { millionTokensPerKwh } from "../../shared/energyPricing";
 import {
   fleetCoverage,
   monthCost,
@@ -160,20 +161,16 @@ function MonthView({
   }
   const rows = monthNodeRows(month, now, pricing);
   const kwh = month.totalWh / 1000;
-  const { cost, unbinnedKwh } = monthCost(month, pricing);
-  const tou = pricing.hourPrice != null;
-  const eff = month.whPerOutputToken != null ? month.whPerOutputToken * 1000 : null;
+  const cost = price != null ? kwh * price : null;
+  const eff = millionTokensPerKwh(month.whPerOutputToken);
   return (
     <>
       <div className="en-monthly__stats" role="group" aria-label={t("energy.monthly.summaryAria", { label })}>
         <div><span className="eyebrow">{t("energy.energy")}</span><b className="mono">{formatKwh(kwh)} {t("energy.kwh")}</b></div>
         <div><span className="eyebrow">{t("energy.cost")}</span><b className="mono">{cost != null ? formatMoney(cost, currency) : "—"}</b></div>
         <div>
-          <span className="eyebrow flex items-center gap-1.5">
-            {t("energy.efficiency")}
-            <Tag tone="neutral">{t("energy.lowerIsBetter")}</Tag>
-          </span>
-          <b className="mono">{eff != null ? t("energy.efficiencyValue", { value: eff < 10 ? eff.toFixed(2) : eff.toFixed(1) }) : "—"}</b>
+          <span className="eyebrow">{t("energy.efficiency")}</span>
+          <b className="mono">{eff != null ? `${eff.toFixed(3)}M / kWh` : "—"}</b>
         </div>
         <div><span className="eyebrow">{t("energy.fleetCoverage")}</span><b className="mono">{pct(fleetCoverage(month, now))}</b></div>
         <div>

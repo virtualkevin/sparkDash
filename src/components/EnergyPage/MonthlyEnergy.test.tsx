@@ -64,7 +64,7 @@ describe("MonthlyEnergy", () => {
     expect(text).toContain("Open, still counting");
     expect(text).toContain("4.00 kWh");
     expect(text).toContain("$2.00");
-    expect(text).toContain("12.3 Wh / 1k tok");
+    expect(text).toContain("0.081M / kWh");
     expect(text).toContain("Spark B");
     expect(text).not.toContain("Spark OLD");
 

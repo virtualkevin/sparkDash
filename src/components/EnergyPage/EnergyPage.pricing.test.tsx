@@ -6,6 +6,8 @@ import { formatMoney } from "./energyStats";
 
 vi.mock("../../api/client", () => ({
   fetchFleetEnergy: vi.fn(), fetchEnergyHistory: vi.fn(), clearFleetEnergy: vi.fn(),
+  fetchMonthlyEnergy: vi.fn().mockResolvedValue({ months: [], generatedAt: 0 }),
+  clearMonthlyEnergy: vi.fn(),
   fetchRestartAvailable: vi.fn().mockResolvedValue({ available: false }), restartServer: vi.fn(),
 }));
 import { fetchFleetEnergy, fetchEnergyHistory } from "../../api/client";

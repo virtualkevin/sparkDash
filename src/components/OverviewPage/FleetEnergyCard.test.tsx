@@ -54,21 +54,21 @@ describe("FleetEnergyCard states", () => {
     expect(bars.filter((bar) => (bar as HTMLElement).style.height === "0px" || (bar as HTMLElement).style.height === "0")).toHaveLength(6);
   });
 
-  it("shows a fleet-scale efficiency to three significant digits", async () => {
+  it("shows a fleet-scale efficiency in millions of tokens per kWh", async () => {
     // ~8 kWh over ~7.6M output tokens: fixed 4-decimal formatting rounded
     // this to 0.0011, and a busier day to a single digit.
     fetchEnergy.mockResolvedValue(energy({ whPerOutputToken24h: 0.0010537 }));
     const { container } = render(<FleetEnergyCard nodeCount={2} />);
     await flush();
-    expect(container.textContent).toContain("0.00105 Wh/token");
+    expect(container.textContent).toContain("0.949M / kWh");
   });
 
-  it("never switches a large efficiency to exponent notation", async () => {
+  it("keeps a nearly idle fleet efficiency in fixed notation", async () => {
     // A nearly idle fleet that served a handful of tokens.
     fetchEnergy.mockResolvedValue(energy({ whPerOutputToken24h: 2403.7 }));
     const { container } = render(<FleetEnergyCard nodeCount={2} />);
     await flush();
-    expect(container.textContent).toContain("2404 Wh/token");
+    expect(container.textContent).toContain("0.000M / kWh");
   });
 
   it("reads coverage from the server-provided window, independent of fleet size", async () => {

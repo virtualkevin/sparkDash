@@ -3,7 +3,6 @@ import path from "node:path";
 import { writeStateAtomically } from "./atomicWrite.js";
 import { MonthlyEnergyArchive } from "./FleetEnergyMonthly.js";
 import { learnWallRatios, wallHour, wallMinute } from "./wallMinute.js";
-import { randomUUID } from "node:crypto";
 import { emptyAccounting, accountingDelta, validAccounting, addAccounting, accountingWindow } from "./tokenAccounting.js";
 
 const FILE_VERSION = 1;
@@ -375,8 +374,6 @@ export class FleetEnergyTracker {
   } = {}) {
     this.nodeIds = Object.freeze(normalizeNodeIds(nodeIds));
     this._nodeIdSet = new Set(this.nodeIds);
-    this._minimumFleetWatts = MIN_NODE_WATTS * this.nodeIds.length;
-    this._maximumFleetWatts = 240 * this.nodeIds.length;
     this.filePath = storage?.filePath ?? filePath;
     this._storage = storage;
     this._storageReplace = Boolean(storage?.needsInitialization);

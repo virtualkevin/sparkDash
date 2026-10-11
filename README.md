@@ -26,9 +26,36 @@ Monitored units run **Linux**, **macOS**, or **Windows** (a Windows PC with an N
 
 ## Production fork workflow
 
+### October 11, 2026 upstream refresh
+
+Production source is rebased on MiaAI `main` at `eb12925` (SparkDash 2.40.0).
+The six production commits were retained, with the pricing/SQLite integration
+adapted to upstream's monthly energy history, time-zone settings and collector
+updates. The new monthly view uses our `M / kWh` display and two-decimal costs.
+Pre-rebase branches: `backup/production-before-rebase-20261011` and
+`backup/main-before-rebase-20261011`.
+
+Rolling energy and token history still use the incremental SQLite database.
+Upstream's new permanent monthly energy archive is a separate small JSON
+roll-up, written only when dirty; it does not restore the old full-history
+JSON rewrite path. It backfills validated retained minutes from SQLite once,
+and its watermark prevents duplicate counting after restart.
+
+This is a source-only update: no remote push or dashboard deployment was
+performed. The October 9 image and live config remain unchanged.
+
+Validation in isolated Node 22 containers (no live config, SSH keys or GPUs):
+typecheck and build pass; all 484 frontend tests pass; 763/765 server tests pass,
+including SQLite migration, incremental writes, cached accounting and the new
+monthly backfill/reopen/clear regression. The two failing tests are upstream's
+launcher HTTP lifecycle and exit-marker tests. Both also fail (with timeouts)
+on untouched `eb12925` in this environment; no launcher code was changed or
+assertions weakened. The build retains upstream's large-bundle warning.
+Dependencies are unchanged from the previous lockfile except its version field.
+
 ### October 9, 2026 upstream refresh
 
-Production is rebased on MiaAI `main` at `fab8dad` (SparkDash 2.0.0).
+The previous production baseline was MiaAI `main` at `fab8dad` (SparkDash 2.0.0).
 PR #111 is now upstream (via #123), so its six carried commits were dropped;
 the site pricing, display formatting, deployment and SQLite patches remain.
 Pre-rebase branch: `backup/production-before-rebase-20261009`.

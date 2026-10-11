@@ -45,6 +45,31 @@ function tracker(files, now = () => T, nodeIds = ["one"]) {
   return { value, storage };
 }
 
+test("SQLite history backfills monthly totals once and survives clear/reopen", (t) => {
+  const files = legacy(t, 10);
+  const monthlyFilePath = path.join(path.dirname(files.filePath), "monthly.json");
+  const open = () => new FleetEnergyTracker({
+    nodeIds: ["one"], now: () => T + 20_000, monthlyFilePath,
+    storage: new SqliteEnergyStore(files), ...noTimer,
+  });
+  let value = open();
+  const expected = value.monthlySnapshot().months;
+  assert.equal(expected.length, 1);
+  assert.ok(Math.abs(expected[0].totalWh - 100 / 6) < 0.001);
+  const accounting = value.snapshot().accounting24h;
+  assert.ok(accounting.outputTokens > 0);
+  value.close();
+  value = open();
+  assert.deepEqual(value.monthlySnapshot().months, expected);
+  assert.deepEqual(value.snapshot().accounting24h, accounting);
+  assert.equal(value.clear(), 10);
+  value.close();
+  value = open();
+  assert.deepEqual(value.history().hourly, []);
+  assert.deepEqual(value.monthlySnapshot().months, expected);
+  value.close();
+});
+
 test("SQLite energy clear deletes persisted minutes and keeps subsequent accounting writable", (t) => {
   const files = legacy(t, 10);
   const first = tracker(files);
