@@ -26,6 +26,22 @@ Monitored units run **Linux**, **macOS**, or **Windows** (a Windows PC with an N
 
 ## Production fork workflow
 
+### October 13, 2026 upstream refresh
+
+Production source is rebased on MiaAI `main` at `d4168ff` (still version 2.40.0).
+All seven production commits were preserved. Conflicts in Overview props and
+settings types were resolved to retain both upstream's opt-in inference-activity
+panel and our pricing/savings controls. SQLite, cached-token accounting and
+display formatting remain intact. Updated locked dependencies were installed
+with `npm ci` in an isolated Node 22 container.
+
+Typecheck, build and all 506 frontend tests pass. Server tests: 810 passed,
+zero failed, four upstream resident-model helper tests skipped because Python
+is absent in the slim test image. No tests were altered or disabled locally.
+The build retains its large-bundle warning. Backup refs:
+`backup/production-before-rebase-20261013` and `backup/main-before-rebase-20261013`.
+This update is local source only: no push or dashboard deployment.
+
 ### October 11, 2026 upstream refresh
 
 Production source is rebased on MiaAI `main` at `eb12925` (SparkDash 2.40.0).
