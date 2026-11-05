@@ -598,7 +598,7 @@ function EnergyBody({
                 <header className="en-panel__head">
                   <div>
                     <h2 id="en-h-eff">{t("energy.efficiency")}</h2>
-                    <p className="en-panel__sub">{t("energy.millionTokensHint", { unit: unitLabel, defaultValue: "Million output tokens per kWh, per {{unit}}. Higher is better; idle time counts." })}</p>
+                    <p className="en-panel__sub">{t("energy.efficiencyHint", { unit: unitLabel })}</p>
                   </div>
                 </header>
                 <LineAreaChart
@@ -607,7 +607,7 @@ function EnergyBody({
                   format={(v) => v.toFixed(3)}
                   unit="M / kWh"
                   color="var(--color-violet)"
-                  ariaLabel={t("energy.millionTokensChartAria", { unit: unitLabel, defaultValue: "Million output tokens per kWh per {{unit}}" })}
+                  ariaLabel={t("energy.efficiencyChartAria", { unit: unitLabel })}
                 />
               </section>
             ) : null}

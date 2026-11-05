@@ -26,6 +26,20 @@ Monitored units run **Linux**, **macOS**, or **Windows** (a Windows PC with an N
 
 ## Production fork workflow
 
+### November 5, 2026 upstream refresh
+
+The production stack was rebased on MiaAI main `da20ac5` (2.77.0). Upstream's
+wall-meter views, prefill-rate calculations and translations coexist with our
+pricing, M/kWh display, token accounting and incremental SQLite history.
+For SQLite-backed deployments the periodic flush writes changed minute rows
+and meter metadata in one transaction; it does not maintain a second JSON
+journal. File-backed deployments retain upstream's recent-history behavior.
+
+Typecheck, production build and translation checks passed. The isolated Node 22
+suite passed all 969 frontend tests and 1,691 server tests (20 skipped).
+Pre-rebase refs: `backup/main-before-rebase-20261105` and
+`backup/production-before-rebase-20261105`.
+
 ### October 13, 2026 upstream refresh
 
 Production source is rebased on MiaAI `main` at `d4168ff` (still version 2.40.0).

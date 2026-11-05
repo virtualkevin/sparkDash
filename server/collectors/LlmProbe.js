@@ -3292,7 +3292,7 @@ export class LlmProbe {
       const cachedTok =
         this._getVllmMetric(txt, "prompt_tokens_cached_total") ??
         this._getVllmMetric(txt, "prefix_cache_hits_total");
-      if (cachedTok != null) this.totalCachedTokens = cachedTok;
+      this.totalCachedTokens = cachedTok;
       // prompt_tokens_total counts prefix-cache hits too; a 97%-cached agent
       // prompt would otherwise read as 100k+ tok/s "prefill". Only the
       // computed share is real prefill work.

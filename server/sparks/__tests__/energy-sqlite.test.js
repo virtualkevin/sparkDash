@@ -45,6 +45,19 @@ function tracker(files, now = () => T, nodeIds = ["one"]) {
   return { value, storage };
 }
 
+test("periodic flush commits energy and wall-meter state to SQLite without a JSON journal", (t) => {
+  const files = legacy(t);
+  const { value, storage } = tracker(files);
+  value.setWallState("one", { sample: 7 });
+  assert.equal(value.flushRecent(), true);
+  assert.deepEqual(storage.read().wallMeter.one, { sample: 7 });
+  assert.equal(value.recentFilePath, null);
+  value.close();
+  const next = tracker(files);
+  assert.deepEqual(next.storage.read().wallMeter.one, { sample: 7 });
+  next.value.close();
+});
+
 test("SQLite history backfills monthly totals once and survives clear/reopen", (t) => {
   const files = legacy(t, 10);
   const monthlyFilePath = path.join(path.dirname(files.filePath), "monthly.json");
