@@ -26,6 +26,27 @@ Monitored units run **Linux**, **macOS**, or **Windows** (a Windows PC with an N
 
 ## Production fork workflow
 
+### November 11, 2026 upstream refresh
+
+Local `main` is MiaAI `24daeb5` (2.90.0); all nine production commits were
+rebased onto it. Conflict resolutions retain upstream's worker-role display and
+Storage Manager configuration alongside our electricity/API pricing, savings,
+M tokens/kWh formatting and incremental SQLite token/energy history. Dependency
+manifests remain identical to upstream. This source refresh does not itself
+deploy the dashboard or push either branch.
+
+Typecheck, production build, translation checks and all 1,299 frontend tests
+passed in isolated Node 22 containers. Server results: 2,125 passed, 36 skipped,
+one failure in upstream's `without renameat2, mv -n --no-copy -T is used after
+its self-test` storage test. The identical failure reproduces on pristine
+`24daeb5`, including Debian Trixie/coreutils 9.7; no storage code was changed by
+our production stack. Tests had no live configuration, SSH keys, Docker socket
+or GPU access. npm audit reported six upstream dependency advisories (three
+high, three moderate); no automatic dependency upgrades were applied.
+
+Pre-rebase refs: `backup/main-before-rebase-20261111` and
+`backup/production-before-rebase-20261111`.
+
 ### November 5, 2026 upstream refresh
 
 The production stack was rebased on MiaAI main `da20ac5` (2.77.0). Upstream's
