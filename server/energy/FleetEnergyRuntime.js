@@ -1,7 +1,7 @@
 import { monthRange } from "./FleetEnergyMonthly.js";
 
 const MAX_POWER_TELEMETRY_AGE_MS = 10_000;
-const ENERGY_SAMPLE_INTERVAL_MS = 2_000;
+const ENERGY_SAMPLE_INTERVAL_MS = 1_000;
 
 function hasFreshTimestamp(timestamp, atMs) {
   if (!Number.isFinite(timestamp) || !Number.isFinite(atMs)) return false;

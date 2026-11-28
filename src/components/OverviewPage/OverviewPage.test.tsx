@@ -1,7 +1,13 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { OverviewPage } from "./OverviewPage";
-import { render } from "../../testing/render";
-import type { SparkSnapshot } from "../../api/types";
+import { flush, render } from "../../testing/render";
+import type { FleetEnergy, SparkSnapshot } from "../../api/types";
+
+vi.mock("../../api/client", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../../api/client")>(),
+  fetchFleetEnergy: vi.fn(() => new Promise(() => {})),
+}));
+import { fetchFleetEnergy } from "../../api/client";
 
 /** The RTX PRO 6000 host as the live instance reported it. */
 function host(overrides: { cpuTemp?: number; kind?: "spark" | "host" } = {}): SparkSnapshot {
@@ -81,12 +87,14 @@ describe("Overview panels can be hidden", () => {
     expect(container.textContent).not.toContain("Inference activity");
   });
 
-  it("counts hidden cluster workers in Fleet power", () => {
+  it("uses fleet current draw even when cluster workers are hidden", async () => {
+    vi.mocked(fetchFleetEnergy).mockResolvedValueOnce({ currentWatts: 240 } as FleetEnergy);
     const head = { ...host({ kind: "spark" }), id: "head", role: "head" } as SparkSnapshot;
     const worker = { ...host({ kind: "spark" }), id: "worker", role: "worker" } as SparkSnapshot;
     const { container } = render(<OverviewPage sparks={[head, worker]} hideWorkers />);
+    await flush();
     const power = [...container.querySelectorAll(".ov-kpi")].find((k) => k.textContent?.includes("Fleet power"));
-    expect(power?.querySelector(".big-num")?.textContent).toContain("160");
+    expect(power?.querySelector(".big-num")?.textContent).toBe("240W");
   });
 
   it("hides single tiles and sizes the row to the rest", () => {

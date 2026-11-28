@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { SparkSnapshot } from "../../api/types";
 import { fetchLlmTokenTotals } from "../../api/llmTokenClient";
+import { fetchFleetEnergy } from "../../api/client";
 import { formatTokensCompact } from "../../shared/tokenFormat";
 import { TrendLine } from "../ui/TrendLine";
 import { aggregateModelTotals } from "./FleetTokenTotals";
@@ -85,19 +86,47 @@ export function FleetKpis({
   totalsRef.current = totals;
   const [trends, setTrends] = useState<Trends>(persisted);
   const [tokens, setTokens] = useState<{ completion: number; prompt: number } | null>(null);
+  const [powerW, setPowerW] = useState<number | null>(null);
 
   useEffect(() => {
     const t = totalsRef.current;
     setTrends((prev) => {
       const next = {
         decode: pushRolling(prev.decode, t.decodeTps),
-        power: t.powerW == null ? prev.power : pushRolling(prev.power, t.powerW),
+        power: prev.power,
         mem: pushRolling(prev.mem, t.memUsedMb / 1024),
       };
       persisted = next;
       return next;
     });
   }, [snapshotKey]);
+
+  useEffect(() => {
+    if (!showPower) return;
+    let cancelled = false;
+    let loading = false;
+    const load = () => {
+      if (loading) return;
+      loading = true;
+      return fetchFleetEnergy()
+        .then((energy) => {
+          if (cancelled) return;
+          // Use the latest whole-system sample for a responsive value and graph.
+          const watts = (energy.wall ?? energy).currentWatts ?? null;
+          setPowerW(watts);
+          if (watts != null) setTrends((prev) => {
+            const next = { ...prev, power: pushRolling(prev.power, watts) };
+            persisted = next;
+            return next;
+          });
+        })
+        .catch(() => { if (!cancelled) setPowerW(null); })
+        .finally(() => { loading = false; });
+    };
+    void load();
+    const timer = window.setInterval(load, 1_000);
+    return () => { cancelled = true; window.clearInterval(timer); };
+  }, [showPower]);
 
   useEffect(() => {
     if (!showTokens) return;
@@ -141,7 +170,7 @@ export function FleetKpis({
       {showPower ? (
         <Kpi
           label={t("kpis.fleetPower")}
-          value={totals.powerW == null ? "—" : totals.powerW.toFixed(0)}
+          value={powerW == null ? "—" : String(Math.round(powerW))}
           unit="W"
           trend={trends.power}
           color="var(--color-violet)"

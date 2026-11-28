@@ -1349,6 +1349,8 @@ export class FleetEnergyTracker {
       ratios: Object.fromEntries(this.nodeIds.map((id) => [id, learned.byNode.get(id) ?? null])),
       ownRatios: learned.own,
       fleetRatio: learned.fleet,
+      currentWatts: recent && samples.at(-1)?.atMs === this._latestRecordAt
+        ? samples.at(-1).watts : null,
       currentWatts30s: samples.length ? samples.reduce((sum, x) => sum + x.watts, 0) / samples.length : null,
       currentFilled: samples.some((x) => x.filled),
       energy24hKwh: last24h.observed ? last24h.energyWh / 1000 : null,
@@ -1403,6 +1405,9 @@ export class FleetEnergyTracker {
       staleNodeIds: this._membershipChanged
         ? []
         : this.nodeIds.filter((id) => !(freshNodeCount > 0 && this._latestFreshNodeIds.includes(id))),
+      currentWatts: !this._membershipChanged && this._fleetBaseline &&
+        safeTimestamp >= this._fleetBaseline.atMs && safeTimestamp - this._fleetBaseline.atMs <= MAX_GAP_MS
+        ? this._fleetBaseline.watts : null,
       currentWatts30s: this._membershipChanged ? null : currentWatts30s,
       energy24hKwh:
         !this._membershipChanged && last24h.hasObservedEnergy ? last24h.energyWh / 1000 : null,

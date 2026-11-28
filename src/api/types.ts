@@ -1244,6 +1244,8 @@ export interface FleetEnergy {
   freshNodeCount: number;
   /** Tracked nodes without a fresh power reading right now (offline or stale telemetry). */
   staleNodeIds?: string[];
+  /** Latest unsmoothed fleet sample; absent on older servers. */
+  currentWatts?: number | null;
   currentWatts30s: number | null;
   energy24hKwh: number | null;
   energy31dKwh: number | null;
@@ -1284,6 +1286,8 @@ export interface FleetWallEnergy {
   ratios: Record<string, number | null>;
   ownRatios: Record<string, number | null>;
   fleetRatio: number | null;
+  /** Latest unsmoothed fleet sample; absent on older servers. */
+  currentWatts?: number | null;
   currentWatts30s: number | null;
   /** True when the current figure includes filled nodes. */
   currentFilled: boolean;

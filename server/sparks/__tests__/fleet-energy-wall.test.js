@@ -612,3 +612,17 @@ test("cached wall sums always equal a plain recount, through samples, meter reco
   });
   assert.ok(checks > 100);
 });
+
+
+test("wall currentWatts uses the latest complete sample and expires without new samples", () => {
+  const { tracker } = makeTracker({ nodeIds: ["a"] });
+  tracker.configureWall({ nodeIds: ["a"] });
+  tracker.record([snap("a", { wallWatts: 100 })], T0);
+  tracker.record([snap("a", { wallWatts: 200 })], T0 + 1_000);
+  const wall = tracker.snapshot(T0 + 1_000).wall;
+  assert.equal(wall.currentWatts, 200);
+  assert.equal(wall.currentWatts30s, 150);
+  assert.equal(tracker.snapshot(T0 + 11_001).wall.currentWatts, null);
+  tracker.record([], T0 + 12_000);
+  assert.equal(tracker.snapshot(T0 + 12_000).wall.currentWatts, null);
+});

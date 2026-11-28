@@ -21,6 +21,9 @@ services:
       PORT: "5555"
       LLM_PORT: "8000"
       NODE_ENV: production
+      # Collect power inputs at the same cadence as the live Fleet power graph.
+      POLL_INTERVAL_GPU: "1000"
+      POLL_INTERVAL_CPU: "1000"
       SSH_IDENTITY_FILE: /run/spark-ssh-key
     volumes:
       # Reuse the existing live data, not the fork's example/test config files.
