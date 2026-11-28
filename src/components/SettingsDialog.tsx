@@ -263,6 +263,12 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
       setError(tempsError);
       return;
     }
+    const periodsError = energyPeriodsMessage(settings, t);
+    if (periodsError) {
+      setInvalidTimeZone(null);
+      setError(periodsError);
+      return;
+    }
     if (settings.energyPricing && !/^[A-Z]{3}$/.test(settings.energyPricing.currency)) {
       setError("Enter a three-letter currency code (for example USD).");
       return;
@@ -672,7 +678,7 @@ export function SettingsDialog({ open, onClose, onSaved, onOpenHarness, section 
                 checked={Boolean(settings.showFleetEnergy)}
                 onChange={(v) => update({ showFleetEnergy: v })}
               />
-
+              <EnergyPriceSetting settings={settings} update={update} />
               <ToggleRow
                 title={t("toggles.llmTokenTotals.title")}
                 help={t("toggles.llmTokenTotals.help")}

@@ -161,7 +161,8 @@ function MonthView({
   }
   const rows = monthNodeRows(month, now, pricing);
   const kwh = month.totalWh / 1000;
-  const cost = price != null ? kwh * price : null;
+  const { cost, unbinnedKwh } = monthCost(month, pricing);
+  const tou = pricing.hourPrice != null;
   const eff = millionTokensPerKwh(month.whPerOutputToken);
   return (
     <>

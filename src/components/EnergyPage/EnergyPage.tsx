@@ -154,9 +154,13 @@ export function EnergyPage({
   useVisiblePoll(loadLive, LIVE_POLL_MS);
 
   const pricing = normalizeEnergyPricing(settings?.energyPricing);
-  const price = pricing.electricityPerKwh;
-  const currency = new Intl.NumberFormat(undefined, { style: "currency", currency: pricing.currency })
+  // Prefer the dashboard's electricity tariff. Older production installs only
+  // have the flat comparison rate; use its matching currency as the fallback.
+  const price = settings?.energyPricePerKwh ?? pricing.electricityPerKwh;
+  const comparisonCurrency = new Intl.NumberFormat(undefined, { style: "currency", currency: pricing.currency })
     .formatToParts(0).find((part) => part.type === "currency")?.value ?? pricing.currency;
+  const currency = settings?.energyPricePerKwh != null || settings?.energyPriceMode === "tou"
+    ? settings.energyCurrency || comparisonCurrency : comparisonCurrency;
   const names = useMemo(() => new Map(sparks.map((s) => [s.id, s.name])), [sparks]);
   const nameOf = useCallback((id: string) => names.get(id) || id, [names]);
   const tz = browserTzOffset;
@@ -314,7 +318,7 @@ export function EnergyPage({
       </div>
       <MeterAlert status={meterStatus} />
       {body}
-      <MonthlyEnergy nameOf={nameOf} price={price} currency={currency} reloadToken={monthlyReload} />
+      <MonthlyEnergy nameOf={nameOf} price={price} hourPrice={tou ? hourPrice : null} currency={currency} reloadToken={monthlyReload} />
       <section className="panel en-panel" aria-label="Power cost and API savings">
         <EnergyCosts data={live} pricing={pricing} />
       </section>
@@ -597,7 +601,9 @@ function EnergyBody({
               <section className="panel en-panel" aria-labelledby="en-h-eff">
                 <header className="en-panel__head">
                   <div>
-                    <h2 id="en-h-eff">{t("energy.efficiency")}</h2>
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                      <h2 id="en-h-eff">{t("energy.efficiency")}</h2>
+                    </div>
                     <p className="en-panel__sub">{t("energy.efficiencyHint", { unit: unitLabel })}</p>
                   </div>
                 </header>

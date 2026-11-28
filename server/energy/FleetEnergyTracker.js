@@ -434,6 +434,7 @@ export class FleetEnergyTracker {
     try {
       if (load) {
         this._load();
+        this.monthly.backfillHours(this._buckets.values());
         this._foldClosedMinutes(this._now());
       }
       // Import validated/normalized legacy history once, before serving. A
@@ -1022,7 +1023,7 @@ export class FleetEnergyTracker {
 
     let hasFullFleetInterval = false;
     let accountingInterval = null;
-    if (this.nodeIds.length > 0 && validNodes.size === this.nodeIds.length) {
+    if (this.nodeIds.length > 0 && validNodes.size > 0) {
       const fleetWatts = [...validNodes.values()].reduce((sum, watts) => sum + watts, 0);
       const freshNodeIds = [...validNodes.keys()];
       const fullFleet = freshNodeIds.length === this.nodeIds.length;
@@ -1043,13 +1044,12 @@ export class FleetEnergyTracker {
             )
           : null;
       if (interval) {
-        this._integrateFleet(interval.previous, interval.current);
-        accountingInterval = interval;
-        hasFullFleetInterval = true;
+        this._integrateReportingFleet(interval.previous, interval.current, freshNodeIds.length);
         integratedAtTimestamp = true;
         // Coverage, tokens and efficiency stay full-fleet only; the chart series does not.
         if (fullFleet) {
           this._integrateFullFleet(interval.previous, interval.current);
+          accountingInterval = interval;
           hasFullFleetInterval = true;
         }
       }
@@ -1405,7 +1405,7 @@ export class FleetEnergyTracker {
       staleNodeIds: this._membershipChanged
         ? []
         : this.nodeIds.filter((id) => !(freshNodeCount > 0 && this._latestFreshNodeIds.includes(id))),
-      currentWatts: !this._membershipChanged && this._fleetBaseline &&
+      currentWatts: !this._membershipChanged && this._fleetBaseline?.nodeIds.length === this.nodeIds.length && this._fleetBaseline &&
         safeTimestamp >= this._fleetBaseline.atMs && safeTimestamp - this._fleetBaseline.atMs <= MAX_GAP_MS
         ? this._fleetBaseline.watts : null,
       currentWatts30s: this._membershipChanged ? null : currentWatts30s,
